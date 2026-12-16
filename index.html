@@ -790,6 +790,7 @@
     try { fs.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (e) {}
     await loginGate(auth);
     await seedOnce(fs);
+    startWidgetMirror(fs);
     return {
       collection: function (name) { return fs.collection(name); },
       doc: function (path) {
@@ -806,6 +807,33 @@
         return ref;
       }
     };
+  }
+
+  // Widget-Spiegel: schreibt die offenen Aufgaben nach widget/<geheimer Schlüssel>, damit das
+  // iPhone-Widget sie ohne Anmeldung lesen kann. Der Schlüssel liegt in settings/widget und ist
+  // nur für angemeldete Nutzer lesbar. Fehler hier stören die Liste nicht.
+  async function startWidgetMirror(fs) {
+    try {
+      var cfgRef = fs.doc('settings/widget');
+      var cfg = await cfgRef.get();
+      var key = cfg.exists && cfg.data().key;
+      if (!key) {
+        var a = new Uint8Array(24); crypto.getRandomValues(a);
+        key = Array.from(a, function (b) { return 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'[b % 64]; }).join('');
+        await cfgRef.set({ key: key, createdAt: new Date().toISOString() });
+      }
+      var out = fs.doc('widget/' + key), timer = null;
+      fs.collection('tasks').onSnapshot(function (snap) {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          var tasks = snap.docs.map(function (d) { var x = d.data(); return { id: d.id, title: x.title || '', deadline: x.deadline || null, time: x.time || null, done: !!x.done, archived: !!x.archived }; })
+            .filter(function (t) { return !t.done && !t.archived; })
+            .map(function (t) { return { id: t.id, title: t.title, deadline: t.deadline, time: t.time }; })
+            .slice(0, 300);
+          out.set({ updatedAt: new Date().toISOString(), tasks: tasks }).catch(function () {});
+        }, 2000);
+      }, function () {});
+    } catch (e) { /* Widget-Spiegel nicht verfügbar */ }
   }
 
   var dbPromise = null;
