@@ -140,6 +140,12 @@
   .recur-toggle label { font-size: 13px; color: var(--text); cursor: pointer; }
   .recur-toggle .hint { font-size: 12px; color: var(--text-muted); margin-left: auto; }
 
+  .repeat-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .repeat-grid .field { min-width: 120px; }
+  #repeatField { gap: 12px; }
+  .inline-row { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-muted); min-height: 44px; }
+  .inline-row input { width: 72px; text-align: center; }
+
   .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
   .filter-group { display: flex; gap: 4px; background: var(--surface-2); border-radius: 9px; padding: 4px; }
   .filter-group button {
@@ -517,20 +523,37 @@
       </div>
       <div class="recur-toggle">
         <input type="checkbox" id="recurInput">
-        <label for="recurInput">Serienaufgabe (jede Woche wiederkehrend)</label>
+        <label for="recurInput">Serienaufgabe (wiederkehrend)</label>
       </div>
       <div class="add-meta">
-        <div class="field" id="deadlineField"><span class="field-label">Deadline</span><input type="date" id="deadlineInput"></div>
-        <div class="field hidden" id="weekdayField" style="flex-basis: 100%;">
-          <span class="field-label">Wochentage (mehrere möglich)</span>
-          <div class="weekday-chips" id="weekdayChips">
-            <button type="button" class="weekday-chip" data-value="0">Mo</button>
-            <button type="button" class="weekday-chip" data-value="1">Di</button>
-            <button type="button" class="weekday-chip" data-value="2">Mi</button>
-            <button type="button" class="weekday-chip" data-value="3">Do</button>
-            <button type="button" class="weekday-chip" data-value="4">Fr</button>
-            <button type="button" class="weekday-chip" data-value="5">Sa</button>
-            <button type="button" class="weekday-chip" data-value="6">So</button>
+        <div class="field" id="deadlineField"><span class="field-label" id="deadlineLabel">Deadline</span><input type="date" id="deadlineInput"></div>
+        <div class="field hidden" id="repeatField" style="flex-basis: 100%;">
+          <div class="repeat-grid">
+            <div class="field"><span class="field-label">Wiederholen</span>
+              <select id="repFreq"><option value="DAILY">Täglich</option><option value="WEEKLY" selected>Wöchentlich</option><option value="MONTHLY">Monatlich</option><option value="YEARLY">Jährlich</option></select>
+            </div>
+            <div class="field"><span class="field-label">Abstand</span>
+              <div class="inline-row">alle <input type="number" id="repInterval" min="1" max="99" value="1"> <span id="repUnit">Woche</span></div>
+            </div>
+          </div>
+          <div class="field" id="weekdayField">
+            <span class="field-label">Wochentage (mehrere möglich)</span>
+            <div class="weekday-chips" id="weekdayChips">
+              <button type="button" class="weekday-chip" data-value="0">Mo</button>
+              <button type="button" class="weekday-chip" data-value="1">Di</button>
+              <button type="button" class="weekday-chip" data-value="2">Mi</button>
+              <button type="button" class="weekday-chip" data-value="3">Do</button>
+              <button type="button" class="weekday-chip" data-value="4">Fr</button>
+              <button type="button" class="weekday-chip" data-value="5">Sa</button>
+              <button type="button" class="weekday-chip" data-value="6">So</button>
+            </div>
+          </div>
+          <div class="repeat-grid">
+            <div class="field"><span class="field-label">Endet</span>
+              <select id="repEndMode"><option value="never">Nie</option><option value="until">Am Datum</option><option value="count">Nach Anzahl</option></select>
+            </div>
+            <div class="field hidden" id="repUntilField"><span class="field-label">Enddatum</span><input type="date" id="repUntil"></div>
+            <div class="field hidden" id="repCountField"><span class="field-label">Anzahl</span><input type="number" id="repCount" min="1" max="999" value="10"></div>
           </div>
         </div>
         <div class="field"><span class="field-label">Uhrzeit (optional)</span><input type="time" id="timeInput"></div>
@@ -902,6 +925,7 @@
   const currentWeekKey = weekKey(now);
   const sundayISO = isoDate(sunday);
   const mondayISO = isoDate(monday);
+  const nextMondayISO = isoDate(dateForWeekday(monday, 7));
   const todayStr = todayISO();
 
   document.getElementById('weekLabel').textContent = 'Kalenderwoche ' + isoWeekNum;
@@ -953,10 +977,38 @@
 
   // ---------- Recurring toggle in the add form ----------
   const recurInput = document.getElementById('recurInput');
+  const repFreq = document.getElementById('repFreq');
+  const repInterval = document.getElementById('repInterval');
+  const repEndMode = document.getElementById('repEndMode');
+  const repUntil = document.getElementById('repUntil');
+  const repCount = document.getElementById('repCount');
+  let startAutoSet = false;
+  function updateRepeatUI() {
+    const f = repFreq.value;
+    const n = Math.max(1, Number(repInterval.value) || 1);
+    const units = { DAILY: ['Tag', 'Tage'], WEEKLY: ['Woche', 'Wochen'], MONTHLY: ['Monat', 'Monate'], YEARLY: ['Jahr', 'Jahre'] };
+    document.getElementById('repUnit').textContent = units[f][n === 1 ? 0 : 1];
+    document.getElementById('weekdayField').classList.toggle('hidden', f !== 'WEEKLY');
+    const em = repEndMode.value;
+    document.getElementById('repUntilField').classList.toggle('hidden', em !== 'until');
+    document.getElementById('repCountField').classList.toggle('hidden', em !== 'count');
+    if (em === 'until' && !repUntil.value) {
+      const d = parseISO(document.getElementById('deadlineInput').value || todayStr);
+      d.setDate(d.getDate() + 90);
+      repUntil.value = isoDate(d);
+    }
+  }
+  [repFreq, repInterval, repEndMode].forEach(el => el.addEventListener('change', updateRepeatUI));
+  repInterval.addEventListener('input', updateRepeatUI);
   recurInput.addEventListener('change', () => {
-    document.getElementById('deadlineField').classList.toggle('hidden', recurInput.checked);
-    document.getElementById('weekdayField').classList.toggle('hidden', !recurInput.checked);
+    const dInput = document.getElementById('deadlineInput');
+    document.getElementById('repeatField').classList.toggle('hidden', !recurInput.checked);
+    document.getElementById('deadlineLabel').textContent = recurInput.checked ? 'Beginnt am' : 'Deadline';
+    if (recurInput.checked && !dInput.value) { dInput.value = todayStr; startAutoSet = true; }
+    if (!recurInput.checked && startAutoSet && dInput.value === todayStr) { dInput.value = ''; }
+    if (!recurInput.checked) startAutoSet = false;
     document.getElementById('titleInput').placeholder = recurInput.checked ? 'Neue Serienaufgabe, z. B. Einkaufen…' : 'Neue einmalige Aufgabe…';
+    updateRepeatUI();
   });
 
   // ---------- Weekday chip picker (multiple days per series) ----------
@@ -983,6 +1035,90 @@
     if (Array.isArray(data.weekdays) && data.weekdays.length) return data.weekdays;
     if (typeof data.weekday === 'number') return [data.weekday];
     return [];
+  }
+
+  // ---------- Wiederholungsregeln ----------
+  // Eine Serie hat entweder eine Regel (rrule: freq DAILY/WEEKLY/MONTHLY/YEARLY, interval, byday, until, count)
+  // plus startDate, oder ist eine ältere Wochen-Serie mit weekdays. Ältere Serien gelten als wöchentlich, jede Woche.
+  function templateRule(t) {
+    if (t.rrule && t.rrule.freq) return t.rrule;
+    return { freq: 'WEEKLY', interval: 1, byday: templateWeekdays(t) };
+  }
+  function templateStartISO(t) {
+    if (t.startDate) return t.startDate;
+    if (t.createdAt) return t.createdAt.slice(0, 10);
+    return todayStr;
+  }
+  function dUTC(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); }
+  function addDaysISO(iso, n) { const d = dUTC(iso); d.setUTCDate(d.getUTCDate() + n); return isoDateUTC(d); }
+  // Alle Termine einer Serie im Zeitraum [fromISO, toISO), als Datumsstrings.
+  function ruleDates(t, fromISO, toISO) {
+    const r = templateRule(t);
+    const step = Math.max(1, Number(r.interval) || 1);
+    const until = r.until || null;
+    const maxN = r.count ? Number(r.count) : 0;
+    const s = dUTC(templateStartISO(t)), from = dUTC(fromISO), to = dUTC(toISO);
+    const out = [];
+    let n = 0, guard = 0;
+    const take = (d) => {
+      if (d >= to) return false;
+      if (until && isoDateUTC(d) > until) return false;
+      if (maxN && n >= maxN) return false;
+      n++;
+      if (d >= from) out.push(isoDateUTC(d));
+      return true;
+    };
+    if (r.freq === 'WEEKLY') {
+      const wdS = (s.getUTCDay() + 6) % 7;
+      const days = ((r.byday && r.byday.length) ? r.byday.slice() : (templateWeekdays(t).length ? templateWeekdays(t) : [wdS])).sort((a, b) => a - b);
+      const strict = !!t.rrule; // ältere Serien: alle Tage der Anfangswoche zählen
+      const wk = new Date(s); wk.setUTCDate(s.getUTCDate() - wdS);
+      while (guard++ < 3000) {
+        for (const dd of days) {
+          const d = new Date(wk); d.setUTCDate(wk.getUTCDate() + dd);
+          if (strict && d < s) continue;
+          if (!take(d)) return out;
+        }
+        wk.setUTCDate(wk.getUTCDate() + 7 * step);
+        if (wk >= to) return out;
+      }
+      return out;
+    }
+    let i = 0;
+    while (guard++ < 3000) {
+      let d;
+      if (r.freq === 'DAILY') {
+        d = new Date(s); d.setUTCDate(s.getUTCDate() + i * step);
+      } else {
+        const months = i * step * (r.freq === 'YEARLY' ? 12 : 1);
+        const first = new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth() + months, 1));
+        const dim = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+        i++;
+        if (s.getUTCDate() > dim) continue; // z. B. 31. im kürzeren Monat: auslassen
+        first.setUTCDate(s.getUTCDate());
+        d = first;
+        if (!take(d)) return out;
+        continue;
+      }
+      i++;
+      if (!take(d)) return out;
+    }
+    return out;
+  }
+  function ruleText(t) {
+    const r = templateRule(t);
+    const n = Math.max(1, Number(r.interval) || 1);
+    const s = parseISO(templateStartISO(t));
+    let txt;
+    if (r.freq === 'DAILY') txt = n === 1 ? 'täglich' : 'alle ' + n + ' Tage';
+    else if (r.freq === 'WEEKLY') {
+      const days = ((r.byday && r.byday.length) ? r.byday : [(s.getDay() + 6) % 7]).slice().sort((a, b) => a - b).map(d => WEEKDAY_LONG[d]);
+      txt = (n === 1 ? 'jeden ' : 'alle ' + n + ' Wochen am ') + days.join(', ');
+    } else if (r.freq === 'MONTHLY') txt = (n === 1 ? 'monatlich' : 'alle ' + n + ' Monate') + ' am ' + s.getDate() + '.';
+    else txt = (n === 1 ? 'jährlich' : 'alle ' + n + ' Jahre') + ' am ' + s.getDate() + '.' + (s.getMonth() + 1) + '.';
+    if (r.until) txt += ', bis ' + fmtDate(r.until);
+    else if (r.count) txt += ', ' + r.count + ' Mal';
+    return txt;
   }
 
   function templateTitle(id) {
@@ -1201,16 +1337,26 @@
     const isRecurring = recurInput.checked;
 
     if (isRecurring) {
-      if (selectedWeekdays.length === 0) { alert('Bitte mindestens einen Wochentag auswählen.'); return; }
-      const weekdays = [...selectedWeekdays].sort((a, b) => a - b);
+      const startISO = document.getElementById('deadlineInput').value || todayStr;
+      const freq = repFreq.value;
+      const interval = Math.min(99, Math.max(1, Number(repInterval.value) || 1));
+      const rrule = { freq, interval, byday: [], until: null, count: null };
+      if (freq === 'WEEKLY') {
+        rrule.byday = selectedWeekdays.length ? [...selectedWeekdays].sort((a, b) => a - b) : [(parseISO(startISO).getDay() + 6) % 7];
+      }
+      if (repEndMode.value === 'until') {
+        if (!repUntil.value || repUntil.value < startISO) { alert('Das Enddatum muss nach dem Startdatum liegen.'); return; }
+        rrule.until = repUntil.value;
+      }
+      if (repEndMode.value === 'count') rrule.count = Math.min(999, Math.max(1, Number(repCount.value) || 1));
       const localTemplateId = 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
       const nowIso = new Date().toISOString();
-      const template = { id: localTemplateId, title, weekdays, time, duration: 60, active: true, createdAt: nowIso };
+      const template = { id: localTemplateId, title, rrule, startDate: startISO, weekdays: freq === 'WEEKLY' ? rrule.byday : [], time, duration: 60, active: true, createdAt: nowIso };
 
-      // One occurrence per selected weekday, all shown immediately, no waiting on the network.
-      const instances = weekdays.map(wd => ({
+      // Alle Termine dieser Woche sofort anzeigen, ohne auf das Netz zu warten.
+      const instances = ruleDates(template, mondayISO, nextMondayISO).map(dISO => ({
         id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
-        title, deadline: isoDate(dateForWeekday(monday, wd)), time, duration: 60,
+        title, deadline: dISO, time, duration: 60,
         done: false, archived: false, completedAt: null, archivedAt: null, createdAt: nowIso,
         templateId: localTemplateId, weekKey: currentWeekKey, overridden: false
       }));
@@ -1262,7 +1408,11 @@
     resetWeekdayChips();
     recurInput.checked = false;
     document.getElementById('deadlineField').classList.remove('hidden');
-    document.getElementById('weekdayField').classList.add('hidden');
+    document.getElementById('repeatField').classList.add('hidden');
+    document.getElementById('deadlineLabel').textContent = 'Deadline';
+    repFreq.value = 'WEEKLY'; repInterval.value = 1; repEndMode.value = 'never'; repUntil.value = ''; repCount.value = 10;
+    startAutoSet = false;
+    updateRepeatUI();
     titleInput.placeholder = 'Neue Aufgabe…';
     titleInput.focus();
   }
@@ -1276,7 +1426,13 @@
       list.innerHTML = '<div class="empty">Noch keine Serienaufgabe angelegt.</div>';
       return;
     }
-    const sorted = [...templatesCache].sort((a, b) => Math.min(...templateWeekdays(a)) - Math.min(...templateWeekdays(b)));
+    const sortKey = (t) => {
+      const r = templateRule(t);
+      if (r.freq === 'DAILY') return -1;
+      if (r.freq === 'WEEKLY') return (r.byday && r.byday.length) ? Math.min(...r.byday) : 0;
+      return r.freq === 'MONTHLY' ? 10 : 11;
+    };
+    const sorted = [...templatesCache].sort((a, b) => sortKey(a) - sortKey(b));
     sorted.forEach(t => list.appendChild(renderSeriesCard(t)));
   }
 
@@ -1311,8 +1467,7 @@
     card.appendChild(head);
 
     const meta = document.createElement('div'); meta.className = 'series-meta';
-    const days = templateWeekdays(t).slice().sort((a, b) => a - b).map(d => WEEKDAY_LONG[d]).join(', ');
-    const wd = document.createElement('span'); wd.className = 'pill weekday'; wd.textContent = days + (t.time ? ' · ' + t.time : '');
+    const wd = document.createElement('span'); wd.className = 'pill weekday'; wd.textContent = ruleText(t) + (t.time ? ' · ' + t.time : '');
     meta.appendChild(wd);
     if (!t.active) { const p = document.createElement('span'); p.className = 'pill paused'; p.textContent = 'pausiert'; meta.appendChild(p); }
     card.appendChild(meta);
@@ -1325,10 +1480,7 @@
       .where('weekKey', '==', currentWeekKey)
       .get();
     const existingDates = new Set(existing.docs.map(d => d.data().deadline));
-    const weekdays = templateWeekdays(tmpl.data);
-    for (const wd of weekdays) {
-      const date = dateForWeekday(monday, wd);
-      const dISO = isoDate(date);
+    for (const dISO of ruleDates(tmpl.data, mondayISO, nextMondayISO)) {
       if (existingDates.has(dISO)) continue; // this occurrence already exists this week
       const body = {
         title: tmpl.data.title, deadline: dISO, time: tmpl.data.time || null,
@@ -1393,9 +1545,8 @@
     const covered = new Set(realTasksThisWeek.filter(t => t.templateId).map(t => t.templateId + '|' + t.deadline));
     const items = [];
     templatesCache.filter(tmpl => tmpl.active && !tmpl.slot).forEach(tmpl => {
-      templateWeekdays(tmpl).forEach(wd => {
-        const d = new Date(wkMonday); d.setUTCDate(wkMonday.getUTCDate() + wd);
-        const dISO = isoDateUTC(d);
+      const wkEndISO = isoDateUTC(new Date(wkMonday.getTime() + 7 * 86400000));
+      ruleDates(tmpl, isoDateUTC(wkMonday), wkEndISO).forEach(dISO => {
         if (covered.has(tmpl.id + '|' + dISO)) return;
         const stub = {
           id: 'virtual-' + tmpl.id + '-' + dISO, title: tmpl.title,
@@ -1550,7 +1701,7 @@
     // Slots (Training, Uni, Arbeit …): recurring blocks drawn behind everything else,
     // so tasks can overlap them. Shown for the current and all future weeks.
     if (activePlanWeekKey >= currentWeekKey) {
-      templatesCache.filter(tm => tm.slot && tm.active && tm.time && templateWeekdays(tm).includes(i)).forEach(tm => {
+      templatesCache.filter(tm => tm.slot && tm.active && tm.time && ruleDates(tm, dISO, addDaysISO(dISO, 1)).length > 0).forEach(tm => {
         const s = Math.max(CAL_START_MIN, timeToMinutes(tm.time));
         const e = Math.min(CAL_END_MIN, timeToMinutes(tm.time) + (tm.duration || 60));
         if (e <= s) return;
