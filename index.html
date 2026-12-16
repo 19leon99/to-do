@@ -823,6 +823,16 @@
         await cfgRef.set({ key: key, createdAt: new Date().toISOString() });
       }
       var out = fs.doc('widget/' + key), timer = null;
+      // Briefkasten: Haken aus dem Tages-Cockpit übernehmen (widget/<Schlüssel>/inbox/<Aufgaben-ID>).
+      fs.collection('widget/' + key + '/inbox').onSnapshot(function (snap) {
+        snap.docs.forEach(function (d) {
+          var x = d.data() || {};
+          var ref = fs.doc('tasks/' + d.id);
+          ref.get().then(function (t) {
+            if (t.exists && x.done === true && !t.data().done) return ref.update({ done: true, completedAt: new Date().toISOString() });
+          }).then(function () { return d.ref.delete(); }).catch(function () {});
+        });
+      }, function () {});
       fs.collection('tasks').onSnapshot(function (snap) {
         clearTimeout(timer);
         timer = setTimeout(function () {
